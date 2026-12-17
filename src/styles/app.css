@@ -488,6 +488,7 @@ a { color: inherit; }
   font-weight: 550;
   cursor: pointer;
 }
+.element-select span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .element-select:hover { background: var(--surface-3); }
 
 .sidebar {
@@ -622,11 +623,26 @@ a { color: inherit; }
   .topbar-center .hide-narrow, .status-text, .statusbar .hide-narrow { display: none; }
 }
 @media (max-width: 760px) {
-  .sidebar { position: fixed; top: 52px; bottom: 0; left: 0; z-index: 40; box-shadow: var(--shadow-pop); }
+  /* The top bar becomes two rows: the script on top, the writing tools below. */
+  .topbar { flex-wrap: wrap; height: auto; gap: 0 8px; padding: 0 8px 0 10px; }
+  .topbar-left, .topbar-right { height: 48px; }
+  .topbar-right { flex: none; }
+  .topbar-center {
+    order: 3;
+    flex: 1 1 100%;
+    height: 44px;
+    margin: 0 -8px 0 -10px;
+    padding: 0 8px;
+    border-top: 1px solid var(--border);
+  }
+  .topbar-center .hide-narrow { display: inline-flex; }
+  .topbar-center .topbar-divider { margin: 0 3px; }
+  .topbar-center .menu-wrap { flex: 1 1 0; min-width: 0; }
+  .element-select { width: 100%; min-width: 0; }
+  .title-input { max-width: none; }
+  .sidebar { position: fixed; top: 93px; bottom: 0; left: 0; z-index: 40; max-width: 86vw; box-shadow: var(--shadow-pop); }
   .canvas, .statusbar { grid-column: 1 / -1; }
   .canvas-inner { padding: 12px 8px 96px; }
-  .element-select { width: 128px; }
-  .title-input { max-width: 150px; }
   .topbar .brand span, .share-label { display: none; }
   .history { grid-template-columns: 1fr; height: auto; }
   .history-list { border-right: 0; max-height: 40vh; }

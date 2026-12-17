@@ -5,7 +5,7 @@ import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands'
 import { inputRules, undoInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
 import { Fragment, type Node as PMNode, Slice } from 'prosemirror-model'
-import { type Command, EditorState, Plugin } from 'prosemirror-state'
+import { type Command, EditorState, Plugin, type Transaction } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import { initProseMirrorDoc, redoCommand, undoCommand, yCursorPlugin, ySyncPlugin, yUndoPlugin } from 'y-prosemirror'
 import { type Awareness } from 'y-protocols/awareness'
@@ -13,7 +13,7 @@ import type * as Y from 'yjs'
 import { parseFountainBody } from '../formats/fountain'
 import { lineToNode } from '../formats/model'
 import { backspace, enter, hardBreak, screenplayInputRules, setKind, shiftTab, tab } from './commands'
-import { KINDS, KIND_ORDER } from './kinds'
+import { KINDS, KIND_ORDER, SCENE_PREFIX_RE } from './kinds'
 import { paginationPlugin } from './pagination'
 import { placeholderPlugin, uppercasePlugin } from './plugins'
 import { kindOf, schema } from './schema'
@@ -46,12 +46,36 @@ const selectionBuilder = (user: Partial<CollabUser>) => ({
   style: `background-color: ${safeColor(user.color)}38`,
 })
 
+const CUE_RE = /^[^a-z]*[A-Z][^a-z]*$/
+
+/**
+ * Text copied from a word processor has one paragraph per line and no blank
+ * lines between them. Space it out the way a screenplay is written so the
+ * elements can be told apart: a short all-caps line followed by more text is a
+ * character cue, and what follows it is that character's dialogue.
+ */
+function spaceOutParagraphs(text: string): string {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+  const out: string[] = []
+  let speaking = false
+  lines.forEach((line, i) => {
+    out.push(line)
+    const next = lines[i + 1]
+    const isCue = !speaking && !!next && line.length <= 45 && CUE_RE.test(line.replace(/\([^)]*\)/g, '')) &&
+      !SCENE_PREFIX_RE.test(line) && !/TO:$/.test(line)
+    const isParenthetical = /^\(.*\)$/.test(line)
+    // Stay inside the speech after a cue, around a parenthetical, and before one.
+    const continues = isCue || (speaking && !!next && (isParenthetical || /^\(.*\)$/.test(next)))
+    speaking = continues
+    if (!continues) out.push('')
+  })
+  return out.join('\n')
+}
+
 /** Pasted plain text is read as a screenplay: headings, cues and dialogue are recognised. */
-function parsePastedText(text: string): Slice {
-  const normalized = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
-  if (!normalized.includes('\n')) {
-    return normalized ? new Slice(Fragment.from(schema.text(normalized)), 0, 0) : Slice.empty
-  }
+export function parsePastedText(text: string): Slice {
+  let normalized = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+  if (!/\n[ \t]*\n/.test(normalized)) normalized = spaceOutParagraphs(normalized)
   const lines = parseFountainBody(normalized)
   if (lines.length === 0) return Slice.empty
   return new Slice(Fragment.from(lines.map(lineToNode)), 0, 0)
@@ -120,7 +144,23 @@ export function createEditor({ mount, fragment, awareness, onUpdate }: EditorOpt
   return new EditorView(mount, {
     state,
     attributes: { class: 'screenplay', spellcheck: 'true', 'aria-label': 'Screenplay' },
-    clipboardTextParser: parsePastedText,
+    dispatchTransaction(this: EditorView, tr: Transaction) {
+      // The collaboration plugins queue some updates for the next tick; one of
+      // those can arrive just after the script has been closed.
+      if (this.isDestroyed) return
+      this.updateState(this.state.apply(tr))
+    },
+    handlePaste(view, event) {
+      // Several lines of text from outside the app are read as screenplay text.
+      // (Content copied from CollabWriter itself already knows its element types.)
+      const data = event.clipboardData
+      const text = data?.getData('text/plain') ?? ''
+      if (!text.trim().includes('\n') || /data-pm-slice/.test(data?.getData('text/html') ?? '')) return false
+      const slice = parsePastedText(text)
+      if (slice.size === 0) return false
+      view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
+      return true
+    },
     transformPasted(slice, view) {
       // Pasting a phrase into a heading or character cue follows that line's capitals.
       const { $from, $to } = view.state.selection

@@ -153,5 +153,6 @@ export function moveScene(view: EditorView, fromPos: number, beforePos: number |
   const landed = target < fromPos ? target : target - slice.content.size
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(landed + 1, tr.doc.content.size))))
   view.dispatch(tr.scrollIntoView())
+  view.focus() // so that undo is one keystroke away
   return true
 }
