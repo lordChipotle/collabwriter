@@ -1,0 +1,192 @@
+/* The screenplay page.
+ *
+ * Everything here is measured in the font's own units: 1ch is one character
+ * (a tenth of an inch in 12pt Courier) and 1em is one line (a sixth of an
+ * inch). That keeps the on-screen page in exact proportion to the printed one
+ * at any zoom level.
+ */
+
+.sheet {
+  box-sizing: border-box;
+  width: 85ch; /* 8.5in */
+  padding: 6em 9.5ch 6em 15ch; /* 1in top and bottom, 1.5in left, ~1in right */
+  font: 400 16px/1 'Courier Prime', 'Courier New', Courier, monospace;
+  font-variant-ligatures: none;
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 0 0 1px var(--paper-edge), 0 12px 32px -12px var(--paper-shadow);
+  border-radius: 2px;
+  cursor: text;
+}
+
+.sheet .ProseMirror {
+  position: relative;
+  outline: none;
+  white-space: pre-wrap; /* trailing spaces hang, which is what the paginator assumes */
+  word-wrap: break-word;
+  counter-reset: scene;
+  caret-color: var(--accent);
+}
+
+/* ── elements ─────────────────────────────────────────────────────────── */
+
+.sheet .el {
+  --indent: 0ch;
+  --w: 60;
+  margin: 1em 0 0 var(--indent);
+  max-width: calc(var(--w) * 1ch + 0.4ch); /* a hair of slack so a full line never wraps early */
+  padding: 0;
+  min-height: 1em;
+  scroll-margin: 7em 0 4em;
+}
+
+.sheet .el-scene {
+  margin-top: 2em;
+  font-weight: 700;
+  text-transform: uppercase;
+  counter-increment: scene;
+  position: relative;
+}
+.sheet .el-character { --indent: 20ch; --w: 38; text-transform: uppercase; }
+.sheet .el-parenthetical { --indent: 15ch; --w: 25; }
+.sheet .el-dialogue { --indent: 10ch; --w: 35; }
+.sheet .el-transition { --indent: 40ch; --w: 20; text-align: right; text-transform: uppercase; }
+.sheet .el-shot { text-transform: uppercase; }
+.sheet .el-centered { text-align: center; }
+
+/* Dialogue and parentheticals sit directly under the character cue. */
+.sheet :is(.el-character, .el-parenthetical, .el-dialogue) + :is(.el-dialogue, .el-parenthetical) {
+  margin-top: 0;
+}
+.sheet .ProseMirror > .el:first-child,
+.sheet .el.pg-top {
+  margin-top: 0;
+}
+
+.sheet .el strong { font-weight: 700; }
+.sheet .el em { font-style: italic; }
+.sheet .el u { text-decoration: underline; text-underline-offset: 2px; }
+
+.sheet .el.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--paper-faint);
+  font-weight: 400;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Scene numbers, in both margins as on a shooting script. */
+.show-scene-numbers .sheet .el-scene::after {
+  content: counter(scene);
+  position: absolute;
+  top: 0;
+  left: -8ch;
+  width: 6ch;
+  text-align: right;
+  font-weight: 400;
+  color: var(--paper-muted);
+  pointer-events: none;
+}
+
+/* ── page breaks ──────────────────────────────────────────────────────── */
+
+.sheet .pb {
+  display: block;
+  position: relative;
+  width: 85ch;
+  margin-left: calc(-15ch - var(--indent, 0ch));
+  font-weight: 400;
+  font-style: normal;
+  text-align: left;
+  text-transform: none;
+  text-decoration: none;
+  color: var(--paper-muted);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.sheet .pb-row {
+  display: block;
+  height: 1em;
+  padding-left: 35ch; /* left margin + character indent */
+  white-space: pre;
+  text-transform: uppercase;
+}
+.sheet .pb-fill { display: block; }
+.sheet .pb-margin { display: block; position: relative; height: 6em; }
+.sheet .pb-gap {
+  display: block;
+  height: 1.5em;
+  margin: 0 -1px;
+  background: var(--desk);
+  box-shadow: inset 0 7px 6px -7px var(--paper-shadow), inset 0 -7px 6px -7px var(--paper-shadow);
+}
+.sheet .pb-num {
+  position: absolute;
+  top: 3em; /* half an inch from the top of the page */
+  right: 10ch;
+}
+.sheet .pb-end { display: block; user-select: none; }
+
+/* ── collaborators ────────────────────────────────────────────────────── */
+
+.collab-cursor {
+  position: relative;
+  margin: 0 -1px;
+  border-left: 2px solid var(--c);
+  pointer-events: none;
+}
+.collab-cursor-label {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 1px 5px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--c);
+  color: #fff;
+  font: 600 10px/1.4 var(--ui-font);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+  user-select: none;
+}
+.collab-selection { border-radius: 1px; }
+
+/* ── autocomplete ─────────────────────────────────────────────────────── */
+
+.cw-suggest {
+  position: fixed;
+  z-index: 60;
+  min-width: 180px;
+  max-width: 340px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  font: 13px/1.3 var(--ui-font);
+  color: var(--text);
+}
+.cw-suggest[hidden] { display: none; }
+.cw-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cw-suggest-item span { overflow: hidden; text-overflow: ellipsis; }
+.cw-suggest-item.is-selected { background: var(--accent-soft); color: var(--accent-strong); }
+.cw-suggest-item kbd {
+  font: 11px/1 var(--ui-font);
+  color: var(--text-3);
+}
+
+/* A read-only rendering of a script (version preview). */
+.sheet.is-static { cursor: default; box-shadow: 0 0 0 1px var(--paper-edge); }
